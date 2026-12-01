@@ -2,7 +2,7 @@
  * Setup verification — run with:  npx tsx scripts/verify-setup.ts
  *
  * Loads .env then .env.local, validates the environment shape, and checks live
- * connectivity to Postgres, Supabase Auth and Brevo SMTP.
+ * connectivity to Postgres, Supabase Auth and Gmail SMTP.
  *
  * It NEVER prints secret values — only status and non-sensitive counts.
  */
@@ -41,7 +41,7 @@ async function main() {
     info(`APP_URL set: ${env.APP_URL}`);
     info(`ORGANIZATION_TIMEZONE: ${env.ORGANIZATION_TIMEZONE}`);
     info(`ALLOWED_EMAIL_DOMAINS: ${env.ALLOWED_EMAIL_DOMAINS}`);
-    info(`BREVO_SMTP_HOST: ${env.BREVO_SMTP_HOST}:${env.BREVO_SMTP_PORT}`);
+    info(`Gmail SMTP configured: ${env.GMAIL_USER && env.GMAIL_APP_PASSWORD ? "yes" : "no"}`);
     info(`BOOTSTRAP_COORDINATOR_EMAIL configured: ${env.BOOTSTRAP_COORDINATOR_EMAIL ? "yes" : "no"}`);
   } catch (e) {
     bad(`Environment invalid: ${e instanceof Error ? e.message : "unknown"}`);
@@ -86,23 +86,21 @@ async function main() {
     bad("NEXT_PUBLIC_SUPABASE_URL not set.");
   }
 
-  // 4. Brevo SMTP
-  if (process.env.BREVO_SMTP_USER && process.env.BREVO_SMTP_PASSWORD) {
+  // 4. Gmail SMTP
+  if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
     try {
       const nodemailer = await import("nodemailer");
       const t = nodemailer.createTransport({
-        host: process.env.BREVO_SMTP_HOST,
-        port: Number(process.env.BREVO_SMTP_PORT ?? 587),
-        secure: Number(process.env.BREVO_SMTP_PORT ?? 587) === 465,
-        auth: { user: process.env.BREVO_SMTP_USER, pass: process.env.BREVO_SMTP_PASSWORD },
+        service: "gmail",
+        auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
       });
       await t.verify();
-      ok("Brevo SMTP login OK (transport verified).");
+      ok("Gmail SMTP login OK (transport verified).");
     } catch (e) {
       bad(`SMTP verify failed: ${e instanceof Error ? e.message : "unknown"}`);
     }
   } else {
-    info("Brevo SMTP credentials not set — email delivery disabled.");
+    info("Gmail SMTP credentials not set — email delivery disabled.");
   }
 
   console.log("\n=== SETUP VERIFICATION ===\n" + results.join("\n") + "\n");

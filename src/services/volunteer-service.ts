@@ -5,7 +5,6 @@ import { prisma } from "@/lib/db/prisma";
 import { notFound, validationError } from "@/lib/api/response";
 import { normalizeEmail } from "@/lib/authorization/email";
 import { writeAudit } from "@/lib/audit/write-audit";
-import { enqueueEmail } from "@/lib/email/outbox";
 import { assertValidProjectId } from "@/services/project-service";
 import type { CreateVolunteerInput } from "@/lib/validation/schemas";
 import type { Paginated } from "@/lib/utils/pagination";
@@ -250,14 +249,6 @@ export async function createVolunteer(
       after: { fullName: input.fullName, email, rollNumber: roll, domainId: input.domainId },
     });
 
-    await enqueueEmail(tx, {
-      eventType: "VOLUNTEER_CREATED",
-      templateKey: "ROLE_ASSIGNED",
-      recipient: email,
-      payload: { fullName: input.fullName, domain: domain.name },
-      idempotencyKey: `volunteer-created:${membershipId}`,
-    });
-
     return { membershipId, personId: person.id };
   });
 }
@@ -333,15 +324,6 @@ export async function updateVolunteer(args: {
       after,
     });
 
-    if (deactivating) {
-      await enqueueEmail(tx, {
-        eventType: "ACCOUNT_DEACTIVATED",
-        templateKey: "ACCOUNT_DEACTIVATED",
-        recipient: membership.person.emailNormalized,
-        payload: { fullName: membership.person.fullName },
-        idempotencyKey: `volunteer-deactivated:${membershipId}:${Date.now()}`,
-      });
-    }
   });
 }
 

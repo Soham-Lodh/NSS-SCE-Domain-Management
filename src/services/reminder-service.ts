@@ -20,22 +20,19 @@ const ONE_HOUR = 60 * 60 * 1000;
 const STAGE_TOLERANCE_MS: Record<string, number> = {
   "4d": 12 * ONE_HOUR, // scheduled at start-of-window; tolerate half a day of downtime
   "24h": 3 * ONE_HOUR,
-  "1h": 10 * 60_000,
 };
 
 export type ReminderRunResult = {
   fourDayEvents: number;
   oneDayEvents: number;
-  oneHourEvents: number;
   fourDayMissed: number;
   oneDayMissed: number;
-  oneHourMissed: number;
   emailsQueued: number;
 };
 
 /**
  * Deadline reminders. Scans SCHEDULED events whose deadline (`endAt`) enters
- * the 4-day / 24-hour / 1-hour window and queues one reminder per active
+ * the 4-day / 24-hour window and queues one reminder per active
  * (status=ASSIGNED, removedAt=null) assignment.
  *
  * Idempotency: a unique outbox idempotency key (`reminder-<stage>:<eventId>:
@@ -93,11 +90,6 @@ export async function runDeadlineReminders(now: Date = new Date()): Promise<Remi
     const tolerance = STAGE_TOLERANCE_MS[stage];
 
     for (const event of events.slice(0, 200)) {
-      // Very short events are record-only for reminder purposes. Assignment
-      // confirmation mail is still sent, but no deadline reminder is queued.
-      if (event.startAt && event.endAt && event.endAt.getTime() - event.startAt.getTime() <= ONE_HOUR) {
-        continue;
-      }
       // Missed-window check: if the deadline is closer than (window - tolerance)
       // and this stage was never queued, the stage cannot retire on time.
       const stageDueAt = event.endAt.getTime() - windowMs;
@@ -191,10 +183,8 @@ export async function runDeadlineReminders(now: Date = new Date()): Promise<Remi
   return {
     fourDayEvents: fourDayEvents.length,
     oneDayEvents: oneDayEvents.length,
-    oneHourEvents: 0,
     fourDayMissed: missedByStage["4d"],
     oneDayMissed: missedByStage["24h"],
-    oneHourMissed: 0,
     emailsQueued,
   };
 }
@@ -202,7 +192,7 @@ export async function runDeadlineReminders(now: Date = new Date()): Promise<Remi
 function stageField(stage: string, at: Date) {
   if (stage === "4d") return { reminder4dSentAt: at };
   if (stage === "24h") return { reminder24hSentAt: at };
-  return { reminder1hSentAt: at };
+  return {};
 }
 
 /**
@@ -230,9 +220,6 @@ export async function queueDueRemindersForReactivatedAssignment(
   assignmentId: string,
   person: { fullName: string; emailNormalized: string },
 ): Promise<void> {
-  // Short events may still send the assignment confirmation, but never send
-  // deadline reminders (including the legacy 1-hour stage).
-  if (event.endAt.getTime() - event.startAt.getTime() <= ONE_HOUR) return;
   const now = Date.now();
   for (const [stage, windowMs, typeName] of [
     ["4d", FOUR_DAYS, "EVENT_REMINDER_4D"],

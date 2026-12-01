@@ -4,7 +4,6 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { forbidden, notFound, validationError } from "@/lib/api/response";
 import { writeAudit } from "@/lib/audit/write-audit";
-import { enqueueEmail } from "@/lib/email/outbox";
 import {
   canAddTechTeam,
   canManageCoordinators,
@@ -192,15 +191,6 @@ export async function changeUserRole(args: {
         },
       });
 
-      if (!existingGrant) {
-        await enqueueEmail(tx, {
-          eventType: "ROLE_ASSIGNED",
-          templateKey: "DOMAIN_LEAD_ASSIGNED",
-          recipient: target.person.emailNormalized,
-          payload: { fullName: target.person.fullName, role, domainId },
-          idempotencyKey: `domain-lead:${targetAppUserId}:${domainId}`,
-        });
-      }
       return;
     }
 
@@ -256,13 +246,6 @@ export async function changeUserRole(args: {
         after: { roles: [role], domainId, projectId },
       });
 
-      await enqueueEmail(tx, {
-        eventType: "ROLE_ASSIGNED",
-        templateKey: "ROLE_ASSIGNED",
-        recipient: target.person.emailNormalized,
-        payload: { fullName: target.person.fullName, role, domainId },
-        idempotencyKey: `role-change:${targetAppUserId}:${role}:${domainId}:${Date.now()}`,
-      });
       return;
     }
 
@@ -319,12 +302,5 @@ export async function changeUserRole(args: {
       after: { roles: [role], domainId: null },
     });
 
-    await enqueueEmail(tx, {
-      eventType: "ROLE_ASSIGNED",
-      templateKey: "ROLE_ASSIGNED",
-      recipient: target.person.emailNormalized,
-      payload: { fullName: target.person.fullName, role },
-      idempotencyKey: `role-change:${targetAppUserId}:${role}:${Date.now()}`,
-    });
   });
 }

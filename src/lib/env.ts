@@ -20,12 +20,17 @@ const serverSchema = z.object({
   // Tolerate unknown/legacy values instead of failing the whole app.
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).catch("info"),
 
-  BREVO_SMTP_HOST: z.string().default("smtp-relay.brevo.com"),
-  BREVO_SMTP_PORT: z.coerce.number().int().default(587),
-  BREVO_SMTP_USER: z.string().optional(),
-  BREVO_SMTP_PASSWORD: z.string().optional(),
-  MAIL_FROM: z.string().default("no-reply@example.com"),
+  GMAIL_USER: z.string().email().optional(),
+  GMAIL_APP_PASSWORD: z.string().min(1).optional(),
   MAIL_FROM_NAME: z.string().default("NSS SCE KIIT"),
+}).superRefine((value, ctx) => {
+  if (Boolean(value.GMAIL_USER) !== Boolean(value.GMAIL_APP_PASSWORD)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "GMAIL_USER and GMAIL_APP_PASSWORD must be configured together",
+      path: ["GMAIL_USER"],
+    });
+  }
 });
 
 export type ServerEnv = z.infer<typeof serverSchema>;

@@ -6,7 +6,7 @@ tracking, analytics and an append-only **audit trail**.
 
 Built with **Next.js (App Router + TypeScript)** for frontend and backend,
 **Supabase Auth (Google OAuth)** for identity, **Supabase PostgreSQL** for data,
-**Prisma** as the ORM, and **Brevo SMTP** for transactional email.
+**Prisma** as the ORM, and **Gmail SMTP with Nodemailer** for transactional email.
 
 > The product/engineering specs in `AI/` are the source of truth:
 > `PRD.md`, `SRS.md`, `TRD.md`, `SECURITY_AND_PERFORMANCE_REVIEW.md`,
@@ -49,7 +49,7 @@ Built with **Next.js (App Router + TypeScript)** for frontend and backend,
 | Auth / identity | Supabase Auth (Google OAuth) via `@supabase/ssr` cookie sessions |
 | Database | Supabase PostgreSQL |
 | ORM | Prisma 6 (`prisma` + `@prisma/client`) |
-| Email | Brevo SMTP via `nodemailer`, durable outbox with retry/backoff |
+| Email | Gmail SMTP via `nodemailer`, durable outbox with retry/backoff |
 | Client cache | TanStack Query v5 (user-side, TTL + invalidation) |
 | Validation | Zod |
 | Styling | Tailwind CSS 3 + brand design tokens |
@@ -91,7 +91,7 @@ All of this lives in [`src/lib/authorization/roles.ts`](src/lib/authorization/ro
 ### Prerequisites
 - Node.js ≥ 20 (LTS) and npm.
 - A Supabase project (PostgreSQL + Google OAuth configured).
-- A Brevo SMTP account with a verified sender.
+- A Gmail account with a Gmail App Password enabled.
 
 ### Steps
 
@@ -130,7 +130,8 @@ All names are in [`.env.example`](.env.example). Highlights:
   owner.** Matching is exact-suffix (sub-domains allowed), never substring.
 - `BOOTSTRAP_COORDINATOR_EMAIL` — optional; grants the **first** coordinator
   only when no active coordinator exists (break-glass for an empty database).
-- `BREVO_SMTP_*`, `MAIL_FROM`, `MAIL_FROM_NAME` — Brevo transactional email.
+- `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `MAIL_FROM_NAME` — Gmail transactional
+  email. The sender is always `"NSS SCE KIIT" <GMAIL_USER>`.
 - `APP_URL`, `ALLOWED_ORIGINS` — origin allowlist for CSRF checks on mutations.
 - `CRON_SECRET` — bearer secret for the outbox worker endpoint.
 - `ORGANIZATION_TIMEZONE` — display timezone (default `Asia/Kolkata`).
@@ -176,7 +177,7 @@ Next.js server (App Router)
    ├── lib/authorization/*      → central policy (roles + domain scope)
    ├── lib/db/prisma.ts         → single PrismaClient (pooled DATABASE_URL)
    ├── lib/audit/write-audit.ts → transactional, append-only audit
-   └── lib/email/*              → Brevo SMTP + durable outbox (retry/backoff)
+   └── lib/email/*              → Gmail SMTP + durable outbox (retry/backoff)
    ▼
 Supabase PostgreSQL (Supabase Auth for identity)
 ```
@@ -295,16 +296,14 @@ assigner) and contain **no login URLs**: the email itself is the notification.
 - **Assignment notice** (`EVENT_ASSIGNED`) — queued in the same transaction as
   the assignment and delivered **immediately after commit** (not deferred to the
   event start time). Includes who assigned it, the event details and all deadlines.
-- **Monthly task digest** (`MONTHLY_DIGEST`) — one consolidated email per member
-  at the **start of each month** (organization timezone, 3-day grace window so a
-  missed scheduler run still delivers) listing every still-open assignment:
-  future tasks and overdue-but-open tasks, nearest deadline first. Completed or
-  removed assignments and ended events are excluded; a member with no open
-  tasks gets no email. Idempotent per (recipient, month) — concurrent or
-  retried runs never duplicate.
-- **Deadline reminders** — **4 days**, **24 hours** and **1 hour** before an
+- **Event started** (`EVENT_STARTED`) — queued with the assignment and
+  delivered when the event's live `startAt` is reached; already-started events
+  are eligible immediately.
+- **Deadline reminders** — **4 days** and **24 hours** before an
   event's deadline (`endAt`), delivered only while the event is still
   `SCHEDULED` and the member is still assigned.
+- **Photography suppression** — events in the Photography domain never enqueue
+  or deliver these notifications, including previously queued rows.
 - **Suppression** — if a domain lead completed/ended/cancelled the event, or
   removed the member (or completed the assignment) **before delivery**, the
   email is never sent: the outbox marks it `DEAD` and writes an
@@ -371,13 +370,13 @@ schedulers) are accepted on each endpoint. Missing `CRON_SECRET` fails closed
 
 | Endpoint | Purpose | Auth |
 |---|---|---|
-| `GET/POST /api/cron/outbox` | deliver queued emails (retry/backoff, deferral + suppression) — run **every minute** so assignment notices and the 1-hour reminder are timely | `Bearer CRON_SECRET` |
-| `GET/POST /api/cron/reminders` | 4-day / 24-hour / 1-hour deadline reminders + monthly digest producer — run every 5–15 minutes | `Bearer CRON_SECRET` |
+| `GET/POST /api/cron/outbox` | deliver queued emails (retry/backoff, deferral + suppression) — run **every minute** | `Bearer CRON_SECRET` |
+| `GET/POST /api/cron/reminders` | 4-day / 24-hour deadline reminders — run every 5–15 minutes | `Bearer CRON_SECRET` |
 
 Reminder stages that were missed entirely (scheduler down longer than the
-stage tolerance: 12h for the 4-day, 3h for the 24-hour, 10 min for the 1-hour
-stage) are recorded as `REMINDER_MISSED_*` audit rows and **not** sent in a
-stale burst; later stages still fire on time.
+stage tolerance: 12h for the 4-day and 3h for the 24-hour stage) are recorded
+as `REMINDER_MISSED_*` audit rows and **not** sent in a stale burst; later
+stages still fire on time.
 
 ### Email delivery logs (tech team & coordinator only)
 Every queue, send, failure attempt, suppression and dead-letter outcome is

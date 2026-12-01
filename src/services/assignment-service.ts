@@ -93,7 +93,7 @@ export async function bulkAssign(args: {
         select: {
           id: true, domainId: true, title: true, status: true,
           description: true, startAt: true, endAt: true, location: true,
-          reminder4dSentAt: true, reminder24hSentAt: true, reminder1hSentAt: true,
+          reminder4dSentAt: true, reminder24hSentAt: true,
           domain: { select: { name: true } },
         },
       });
@@ -391,7 +391,7 @@ export async function reopenAssignment(args: {
               id: true, status: true, title: true, description: true, location: true,
               startAt: true, endAt: true, domainId: true,
               domain: { select: { name: true } },
-              reminder4dSentAt: true, reminder24hSentAt: true, reminder1hSentAt: true,
+              reminder4dSentAt: true, reminder24hSentAt: true,
             },
           },
           membership: { select: { person: { select: { fullName: true, emailNormalized: true } } } },

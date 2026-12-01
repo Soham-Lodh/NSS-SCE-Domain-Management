@@ -85,9 +85,9 @@ export default function EmailLogsPage() {
             <Select value={templateKey} onChange={(e) => setTemplateKey(e.target.value)}>
               <option value="">All types</option>
               <option value="EVENT_ASSIGNED">Task assigned</option>
-              <option value="EVENT_REMINDER_4D">Reminder (4 days before deadline)</option>
-              <option value="EVENT_REMINDER_24H">Reminder (24 hours before)</option>
-              <option value="EVENT_REMINDER_1H">Reminder (1 hour before)</option>
+              <option value="EVENT_STARTED">Event started</option>
+              <option value="EVENT_REMINDER_4D">Reminder — 4 days before deadline</option>
+              <option value="EVENT_REMINDER_24H">Reminder — 24 hours before deadline</option>
             </Select>
           </Field>
           <Field label="Status">

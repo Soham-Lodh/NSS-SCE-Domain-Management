@@ -15,8 +15,9 @@ import {
 } from "@/lib/authorization/roles";
 import { allowedOrigins, serverEnv } from "@/lib/env";
 import { logger } from "@/lib/observability/logger";
+import { PHOTOGRAPHY_DOMAIN_ID } from "@/lib/domains/constants";
 
-export const PHOTOGRAPHY_DOMAIN_ID = "a04a8ae8-dfc0-4197-b707-e6c43f7cb3ad";
+export { PHOTOGRAPHY_DOMAIN_ID };
 
 /**
  * Resolve the context for a portal API route or throw.

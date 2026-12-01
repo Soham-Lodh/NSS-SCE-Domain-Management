@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
 import { runDeadlineReminders } from "@/services/reminder-service";
-import { runMonthlyDigest } from "@/services/monthly-digest-service";
 import { logger } from "@/lib/observability/logger";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Scheduled worker: queues 4-day, 24-hour and 1-hour deadline reminders, plus
- * the start-of-month task digest. Protected by the CRON_SECRET bearer token.
+ * Scheduled worker: queues 4-day and 24-hour deadline reminders.
+ * Protected by the CRON_SECRET bearer token.
  * GET is used by platform schedulers (Vercel Cron); POST kept for external
  * schedulers. Missing secret → 503; wrong secret → 401. Idempotent: reminder
- * outbox keys and the digest month key prevent duplicate enqueues.
+ * outbox idempotency keys prevent duplicate enqueues.
  */
 async function runWorker(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -31,16 +30,8 @@ async function runWorker(request: Request) {
 
   try {
     const reminders = await runDeadlineReminders();
-    let digest: Awaited<ReturnType<typeof runMonthlyDigest>> | null = null;
-    try {
-      digest = await runMonthlyDigest();
-    } catch (err) {
-      logger.error("monthly_digest_worker_failed", {
-        message: err instanceof Error ? err.message : "unknown",
-      });
-    }
     return NextResponse.json(
-      { ...reminders, digest },
+      reminders,
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (err) {

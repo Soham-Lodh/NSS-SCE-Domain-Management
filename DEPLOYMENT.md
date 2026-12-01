@@ -14,7 +14,7 @@ rules, monitoring, backups and rollback. Read alongside `README.md`.
 - [ ] Configure production **Google OAuth** callback/redirect URLs (exact, no
       wildcards): `https://<domain>/auth/callback`.
 - [ ] Set the confirmed **`ALLOWED_EMAIL_DOMAINS`** (exact suffixes).
-- [ ] Configure **Brevo SMTP** with a verified sender; store credentials in the
+- [ ] Configure **Gmail SMTP** with a Gmail App Password; store credentials in the
       platform secret manager (never in the repo or `NEXT_PUBLIC_*`).
 - [ ] Add all environment variables to the hosting provider
       (production **and** preview), including `CRON_SECRET`.
@@ -77,25 +77,24 @@ Authorization: Bearer <CRON_SECRET>
 Delivers pending emails (assignment notices, reminders, lifecycle notices).
 Assignment notices are delivered **immediately after the assignment commits**
 (not held until the event start time); reminders are held until their 4-day /
-24-hour / 1-hour window opens. Emails whose event was completed/ended or whose
-member was removed before delivery are suppressed (`DEAD`) and audited. Each
-run delivers up to 25 pending messages with exponential backoff and marks
-unrecoverable ones `DEAD` after 5 attempts. **Schedule every minute** so
-assignment notices and the 1-hour reminder are timely.
+24-hour window opens. Emails whose event was completed/ended or whose member
+was removed before delivery are suppressed (`DEAD`) and audited. Photography
+domain events are always suppressed. Each run delivers up to 25 pending
+messages with exponential backoff and marks unrecoverable ones `DEAD` after
+5 attempts. **Schedule every minute** for assignment and start notices.
 
 ```http
 GET/POST /api/cron/reminders
 Authorization: Bearer <CRON_SECRET>
 ```
 
-Queues the 4-day / 24-hour / 1-hour deadline reminders **and the monthly task
-digest** (start of month, Asia/Kolkata, 3-day grace window, idempotent per
-recipient + month). Schedule every 5–15 minutes.
+Queues only the 4-day and 24-hour deadline reminders. Schedule every 5–15
+minutes.
 
 Both `GET` (Vercel Cron invokes GET) and `POST` are accepted. A missing
 `CRON_SECRET` fails closed (503); a wrong secret is 401. Reminder stages missed
-beyond their tolerance (12 h for the 4-day stage, 3 h for the 24-hour stage,
-10 min for the 1-hour stage) are recorded as `REMINDER_MISSED_*` audit rows and
+beyond their tolerance (12 h for the 4-day stage, 3 h for the 24-hour stage)
+are recorded as `REMINDER_MISSED_*` audit rows and
 NOT sent in a stale burst; later stages still fire on time.
 
 Every queue, send, failure attempt, suppression and dead-letter outcome is
@@ -149,7 +148,8 @@ delivered afterwards. **SMTP failure never rolls back committed work.**
 - Rotate immediately if a secret leaks; investigate access history.
 - Keep the Supabase **service-role** key server-only and out of
   `NEXT_PUBLIC_*`. The app does not need it for routine requests.
-- Brevo SMTP credentials are server-only and are never logged.
+- Gmail SMTP credentials are server-only and are never logged. The sender is
+  always the exact `GMAIL_USER` account with display name `NSS SCE KIIT`.
 
 ---
 
